@@ -88,9 +88,40 @@ Completed:
 - PostgreSQL 17 Docker setup
 - SQLAlchemy database connection
 - FastAPI application and database health endpoint
+- Milestone 3 database models and REST APIs
+
+## Database Models
+
+Milestone 3 defines the following SQLAlchemy models:
+
+- `User`
+- `TaskCategory`
+- `Ticket`
+- `TicketHistory`
+- `AssignmentHistory`
+
+These models use PostgreSQL UUID primary keys, foreign keys, uniqueness
+constraints, check constraints, and indexes. Ticket history and assignment
+history use cascade deletion from the ticket so audit rows are removed only
+when their synthetic ticket is deleted during development testing.
+
+## Alembic Migrations
+
+The initial migration is revision `a1779ae806c1`:
+
+```bash
+cd backend
+alembic current
+alembic upgrade head
+alembic history
+```
+
+Run migration status checks from the `backend` directory. Do not create or
+apply additional migrations unless a later milestone intentionally changes
+the database schema.
 
 Next:
-- Database models and REST APIs
+- Weighted automatic assignment
 
 ## Development Principles
 
@@ -176,6 +207,33 @@ The API will be available at `http://127.0.0.1:8000`.
 | GET | `/health` | General service health | N/A |
 | GET | `/health/database` | `{"database":"connected"}` | `{"database":"unavailable"}` |
 
+The development-only REST API includes:
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/users` | Create a user |
+| GET | `/api/users` | List users; supports `active_only=true` |
+| GET | `/api/users/{user_id}` | Retrieve a user |
+| POST | `/api/categories` | Create a task category |
+| GET | `/api/categories` | List categories; supports `active_only=true` |
+| GET | `/api/categories/{category_id}` | Retrieve a task category |
+| POST | `/api/tickets` | Create an unassigned ticket |
+| GET | `/api/tickets` | List tickets; supports `status` and `review_status` |
+| GET | `/api/tickets/{ticket_id}` | Retrieve a ticket |
+| GET | `/api/tickets/{ticket_id}/history` | Read ticket status history |
+| GET | `/api/tickets/{ticket_id}/assignments` | Read assignment history |
+
+### Admin review queue behavior
+
+A ticket created without a `category_id` has `review_status="Pending Review"`
+and remains unassigned. Selecting an existing active category sets
+`review_status="Not Required"`, copies the category complexity points into
+`complexity_points_snapshot`, and leaves `assigned_user_id` unset. Unknown
+categories return HTTP 404, and inactive categories return HTTP 422.
+
+When a valid category is selected, the snapshot remains independent of later
+category weight changes.
+
 Verify the database connection:
 
 ```bash
@@ -185,6 +243,18 @@ curl -i http://127.0.0.1:8000/health/database
 A successful PostgreSQL connection returns HTTP 200. A stopped or unavailable
 PostgreSQL service returns HTTP 503 without exposing credentials or database
 exception details.
+
+## Current development limitations
+
+- The REST APIs are development-only and unauthenticated.
+- The backend must remain bound to `127.0.0.1`; do not expose it publicly.
+- No automatic ticket assignment is implemented.
+- Start and completion actions are not implemented.
+- Ticket history and assignment history have read-only REST APIs.
+- Clients cannot create, update, or delete audit history records through the API.
+- Category creation and management endpoints are for development use only.
+- Use synthetic data only; do not add real company ticket or employee data.
+- Authentication and production authorization will be implemented in later milestones.
 
 ## Microsoft 365 Integrations
 
